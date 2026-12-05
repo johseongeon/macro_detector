@@ -229,6 +229,48 @@ mod tests {
         assert_eq!(v.tier, Tier::Observe);
     }
 
+    // UT-D06: 점수 → 단계 경계값 (각 경계와 바로 아래)
+    #[test]
+    fn tier_for_boundaries() {
+        let t = Thresholds::default();
+        let cases = [
+            (100, Tier::Trusted),
+            (80, Tier::Trusted),
+            (79, Tier::Observe),
+            (50, Tier::Observe),
+            (49, Tier::Challenge),
+            (20, Tier::Challenge),
+            (19, Tier::Block),
+            (0, Tier::Block),
+        ];
+        for (score, tier) in cases {
+            assert_eq!(t.tier_for(score), tier, "score {score}");
+        }
+    }
+
+    // UT-D07: Tier 왕복 변환과 범위 밖 값
+    #[test]
+    fn tier_from_u8_roundtrip() {
+        for tier in [Tier::Block, Tier::Challenge, Tier::Observe, Tier::Trusted] {
+            assert_eq!(Tier::from_u8(tier as u8), Some(tier));
+        }
+        assert_eq!(Tier::from_u8(4), None);
+    }
+
+    // UT-D08: 증거가 충분하고 모델이 사람으로 보면 신뢰 단계 (규칙 없음 경로)
+    #[test]
+    fn confident_human_is_trusted() {
+        let s = Scorer::new(
+            FlatForest::constant(-20.0),
+            Calibrator::identity(),
+            Thresholds::default(),
+        );
+        let v = s.score(&fv_with(idx::MOVE_COUNT, 500.0), true);
+        assert_eq!(v.score, 100);
+        assert_eq!(v.tier, Tier::Trusted);
+        assert_eq!(v.hard_rule, None);
+    }
+
     #[test]
     fn neutral_model_scores_fifty() {
         let v = Scorer::default().score(&fv_with(idx::MOVE_COUNT, 500.0), true);

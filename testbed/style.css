@@ -41,3 +41,9 @@ button.secondary { padding: 6px 12px; border: 1px solid var(--border); border-ra
 .collect-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .collect-form fieldset label { flex-direction: row; align-items: center; white-space: nowrap; }
 .collect-form input:not([type]) { width: 200px; }
+
+.result-card { margin-top: 24px; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.result-card h2 { margin-top: 0; }
+.code { font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: 4px; }
+button.primary { padding: 12px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-size: 16px; cursor: pointer; }
+button.primary:disabled { opacity: .5; cursor: not-allowed; }

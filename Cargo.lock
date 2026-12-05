@@ -1495,6 +1495,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "guard-routing"
+version = "0.1.0"
+dependencies = [
+ "guard-scorer",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "guard-scorer"
 version = "0.1.0"
 dependencies = [
@@ -1502,6 +1513,23 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "guard-test-driver"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "ed25519-dalek",
+ "guard-collector",
+ "guard-routing",
+ "guard-scorer",
+ "guard-token",
+ "guard-verify-api",
+ "guard-wasm",
+ "reqwest",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -1522,6 +1550,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "ed25519-dalek",
+ "guard-routing",
  "guard-scorer",
  "guard-token",
  "http-body-util",

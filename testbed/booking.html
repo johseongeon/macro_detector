@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>예매 확인 — 모의 공연 예매</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>모의 공연 예매</h1>
+      <p class="muted">결제 단계 (실제 결제는 없습니다)</p>
+    </header>
+    <section class="result-card">
+      <h2 id="title">예매 처리 중…</h2>
+      <p id="detail" class="muted"></p>
+      <p><a href="index.html">처음으로</a></p>
+    </section>
+    <!-- 개발용: 서버가 실제로 보낸 대상. 사용자 화면(위)은 본예매와 허니팟이 같다 (D6). -->
+    <section id="dev" class="debug" hidden>
+      <div class="debug-head"><h2>서버 판정 (개발용)</h2></div>
+      <p><span id="dev-target" class="tier"></span></p>
+      <p class="muted small">운영에서는 이 패널과 조회 API(/v1/dev/*)가 없습니다. 사용자는 본예매와 허니팟을 구별할 수 없습니다.</p>
+    </section>
+  </main>
+  <script type="module">
+    import { currentSession, fdsRequest } from "./fds.js";
+
+    const grantId = new URLSearchParams(location.search).get("grant") ?? "";
+    const title = document.getElementById("title");
+    const detail = document.getElementById("detail");
+
+    try {
+      const receipt = await fdsRequest("/v1/entries", { grant_id: grantId, session_id: currentSession() });
+      title.textContent = "예매가 완료되었습니다";
+      detail.textContent = `예약번호 ${receipt.reservation_no}`;
+    } catch (err) {
+      title.textContent = "입장 권한이 만료되었거나 이미 사용되었습니다";
+      detail.textContent = err.message;
+    }
+
+    if (window.__GUARD__?.debug) {
+      try {
+        const { target } = await fdsRequest(`/v1/dev/grants/${encodeURIComponent(grantId)}`);
+        const el = document.getElementById("dev-target");
+        const honeypot = target === "honeypot";
+        el.textContent = honeypot ? "허니팟 격리 세션" : "본예매";
+        el.dataset.tier = honeypot ? "block" : "trusted";
+        document.getElementById("dev").hidden = false;
+      } catch {
+        // FDS 서버가 개발 모드가 아니면 표시하지 않는다.
+      }
+    }
+  </script>
+</body>
+</html>

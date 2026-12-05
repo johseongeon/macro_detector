@@ -63,3 +63,66 @@ pub fn check(fv: &FeatureVector) -> Option<HardRule> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guard_features::FEATURE_COUNT;
+
+    fn fv(values: &[(usize, f32)]) -> FeatureVector {
+        let mut a = [0.0; FEATURE_COUNT];
+        for &(i, v) in values {
+            a[i] = v;
+        }
+        FeatureVector(a)
+    }
+
+    // UT-D01: 아무 조건도 만족하지 않으면 None
+    #[test]
+    fn no_rule_for_clean_vector() {
+        assert_eq!(check(&fv(&[(idx::EVENT_COUNT, 500.0)])), None);
+    }
+
+    // UT-D02: UntrustedEvents 조건 A(이벤트 수)·B(비율)의 경계값 — 둘 다 참일 때만 적용
+    #[test]
+    fn untrusted_rule_boundaries() {
+        let below_events = fv(&[(idx::EVENT_COUNT, 49.0), (idx::UNTRUSTED_RATIO, 1.0)]);
+        let ratio_at_limit = fv(&[(idx::EVENT_COUNT, 50.0), (idx::UNTRUSTED_RATIO, 0.5)]);
+        let both = fv(&[(idx::EVENT_COUNT, 50.0), (idx::UNTRUSTED_RATIO, 0.51)]);
+        assert_eq!(check(&below_events), None);
+        assert_eq!(check(&ratio_at_limit), None);
+        assert_eq!(check(&both), Some(HardRule::UntrustedEvents));
+    }
+
+    // UT-D03: InjectedInput은 1건부터, NativeMismatch는 3구간부터
+    #[test]
+    fn injected_and_mismatch_boundaries() {
+        assert_eq!(
+            check(&fv(&[(idx::INJECTED_COUNT, 1.0)])),
+            Some(HardRule::InjectedInput)
+        );
+        assert_eq!(check(&fv(&[(idx::NATIVE_MISMATCH_COUNT, 2.0)])), None);
+        assert_eq!(
+            check(&fv(&[(idx::NATIVE_MISMATCH_COUNT, 3.0)])),
+            Some(HardRule::NativeMismatch)
+        );
+    }
+
+    // UT-D04: 여러 규칙이 동시에 걸리면 우선순위 Untrusted > Injected > Mismatch
+    #[test]
+    fn rule_priority() {
+        let injected_and_mismatch = fv(&[
+            (idx::INJECTED_COUNT, 1.0),
+            (idx::NATIVE_MISMATCH_COUNT, 5.0),
+        ]);
+        assert_eq!(check(&injected_and_mismatch), Some(HardRule::InjectedInput));
+    }
+
+    // UT-D05: 규칙별 조치 — 비신뢰 이벤트만 차단, 나머지는 확인 (접근성 사용자 보호)
+    #[test]
+    fn rule_actions() {
+        assert_eq!(HardRule::UntrustedEvents.action(), RuleAction::Block);
+        assert_eq!(HardRule::InjectedInput.action(), RuleAction::Challenge);
+        assert_eq!(HardRule::NativeMismatch.action(), RuleAction::Challenge);
+    }
+}

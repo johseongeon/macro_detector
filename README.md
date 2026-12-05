@@ -16,7 +16,9 @@ WebAssembly로 마우스·키보드 행동을 수집하고 분석해 사용자�
 | `crates/token/` | 신뢰도 토큰 서명·검증 (Ed25519) | Rust |
 | `crates/wasm/` | 페이지에 주입되는 WASM 엔진 (import 없는 C ABI) | Rust |
 | `crates/replay/` | 수집한 세션을 같은 엔진으로 재생해 학습용 특징 추출 (`guard-replay`) | Rust |
-| `server/verify-api/` | Fast path 토큰 검증 API (axum) | Rust |
+| `crates/routing/` | 신뢰 점수로 본예매·추가 인증·허니팟 전환 결정 (`guard-routing`) | Rust |
+| `crates/test-driver/` | 시스템 테스트 드라이버: 스트레스·성능 테스트 (`guard-test-driver`) | Rust |
+| `server/verify-api/` | FDS API 서버: 토큰 검증, 사이트 전환·추가 인증·입장 (axum) | Rust |
 | `server/deep-analyzer/` | Stage 3 정밀 분석 서버 (FastAPI) | Python |
 | `sdk/web/` | 예매 사이트 연동 SDK | TypeScript |
 | `ml/` | 모델 학습, FlatForest 내보내기, FPR 중심 평가 | Python |
@@ -59,7 +61,29 @@ cd ml && pip install -e ".[dev]" && pytest
 
 # 테스트베드 + 데이터 수집 서버
 python3 testbed/server.py
+
+# 코딩 표준 검사 / 시스템 테스트(스트레스·성능) / 30초 데모 환경
+scripts/check-standards.sh
+scripts/system-test.sh
+scripts/demo.sh
 ```
+
+WSL에 Rust가 없으면 `scripts/cargo.sh <인자>`가 Windows의 `cargo.exe`로 대신 실행합니다.
+테스트 문서는 [docs/testing/](docs/testing/README.md), 데모 시나리오는 [docs/demo/demo-scenario.md](docs/demo/demo-scenario.md)에 있습니다.
+
+## 사이트 전환 (본예매 / 허니팟)
+
+예매 버튼을 누르면 FDS API 서버가 신뢰 점수로 이동할 곳을 정합니다. 응답에는 이동 주소만 있고 판정 결과는 없습니다.
+
+| 조건 | 이동 | 추가 인증 실패 시 |
+|---|---|---|
+| Stage 1 차단 규칙 (`Tier::Block`) | 허니팟 (본예매와 같은 화면·주소 형식) | — |
+| 점수 < `mfa_threshold`(20) | 보안 캡차 | 허니팟 |
+| 점수 < `booking_threshold`(50) | MFA | 접근 제한 |
+| 그 외 | 본예매 | — |
+
+FDS 서버를 `GUARD_DEV_MODE=1`로 실행하면 토큰 없이 점수로 전환하는 `/v1/dev/transition`과 CORS(`http://localhost:5173`)가 켜집니다.
+서명 토큰 발급(Phase 3) 전까지 테스트베드는 이 개발용 경로를 씁니다.
 
 ## 학습 데이터 수집
 

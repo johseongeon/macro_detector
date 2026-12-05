@@ -1,7 +1,14 @@
-// 모의 예매 흐름: 카운트다운 → 좌석 선택 → 예매 버튼.
-// 보안 브라우저가 주입한 window.__GUARD__가 있으면 예매 시 토큰을 요청한다.
+// 모의 예매 흐름: 카운트다운 → 좌석 선택 → 예매 버튼 → FDS 사이트 전환.
+// 예매 버튼을 누르면 FDS API 서버가 신뢰 점수로 본예매 / 추가 인증 / 허니팟 중 하나의 주소를 준다.
+//
+// 쿼리: ?delay=<초> 예매 오픈 대기 시간(기본 10), ?fds=<주소> FDS API 서버(기본 http://localhost:8080)
 
-const OPEN_DELAY_SEC = 10;
+import { FDS_URL, fdsRequest, startSession } from "./fds.js";
+
+// 예매 오픈 대기 시간. ?delay=로 지정하면 같은 탭에서 유지된다 (시연용 단축).
+const delayParam = new URLSearchParams(location.search).get("delay");
+if (delayParam !== null) sessionStorage.setItem("guard-open-delay", delayParam);
+const OPEN_DELAY_SEC = Number(sessionStorage.getItem("guard-open-delay") ?? 10);
 const ROWS = 6;
 const COLS = 12;
 
@@ -42,21 +49,34 @@ const timer = setInterval(() => {
   }
 }, 1000);
 
+const sessionId = startSession();
+
 bookBtn.addEventListener("click", async () => {
   if (!selected) {
     resultEl.textContent = "좌석을 먼저 선택하세요.";
     return;
   }
-  if (!window.__GUARD__) {
-    resultEl.textContent = "예매 요청(토큰 없음) — 실제 서비스에서는 확인 단계로 처리됩니다.";
+  // TODO(Phase 3): 서명 토큰 발급(getToken)이 구현되면 POST /v1/transition { token }으로 교체.
+  // 그 전까지는 개발용 호스트에서만 제공되는 엔진 점수로 개발용 전환 API를 호출한다.
+  const verdict = window.__GUARD__?.debug?.();
+  if (!verdict) {
+    resultEl.textContent = window.__GUARD__
+      ? "탐지 엔진을 불러오는 중입니다. 잠시 후 다시 시도하세요."
+      : "보안 브라우저에서만 예매할 수 있습니다.";
     return;
   }
+  bookBtn.disabled = true;
+  resultEl.textContent = "예매 페이지로 이동 중…";
   try {
-    // TODO(Phase 3): 서버에서 발급한 nonce 사용 및 verify-api 호출
-    const token = await window.__GUARD__.getToken(crypto.randomUUID());
-    resultEl.textContent = `토큰 발급 완료 (${token.length} bytes)`;
+    const next = await fdsRequest("/v1/dev/transition", {
+      session_id: sessionId,
+      score: verdict.score,
+      tier: verdict.tier,
+    });
+    location.assign(next.redirect_url);
   } catch (err) {
-    resultEl.textContent = `토큰 발급 실패: ${err.message}`;
+    bookBtn.disabled = false;
+    resultEl.textContent = `FDS 서버 연결 실패 (${FDS_URL}): ${err.message}`;
   }
 });
 
@@ -129,7 +149,7 @@ document.getElementById("simulate").addEventListener("click", () => {
   const rect = target.getBoundingClientRect();
   const endX = rect.left + rect.width / 2;
   const endY = rect.top + rect.height / 2;
-  const steps = 300;
+  const steps = 600;
   for (let i = 0; i <= steps; i++) {
     const init = { bubbles: true, clientX: (endX * i) / steps, clientY: (endY * i) / steps };
     document.body.dispatchEvent(new PointerEvent("pointermove", init));
@@ -138,6 +158,10 @@ document.getElementById("simulate").addEventListener("click", () => {
   target.dispatchEvent(new PointerEvent("pointerdown", at));
   target.dispatchEvent(new PointerEvent("pointerup", at));
   target.click();
+  // 매크로처럼 곧바로 예매 버튼까지 누른다. 엔진 점수 갱신(200ms 주기)을 기다린 뒤 누른다.
+  setTimeout(() => {
+    if (!bookBtn.disabled) bookBtn.click();
+  }, 500);
 });
 
 // ---- 학습 데이터 저장 ----

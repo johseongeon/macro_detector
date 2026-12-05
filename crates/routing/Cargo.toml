@@ -1,0 +1,16 @@
+[package]
+name = "guard-routing"
+description = "신뢰 점수로 본예매·추가 인증·허니팟 전환 대상을 결정"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+guard-scorer.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

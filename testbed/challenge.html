@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>추가 인증 — 모의 공연 예매</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>추가 인증</h1>
+      <p class="muted">안전한 예매를 위해 인증을 한 번 더 진행합니다.</p>
+    </header>
+    <section class="result-card">
+      <h2 id="kind">인증 문제를 불러오는 중…</h2>
+      <!-- 모의 인증 제공자: 실제 서비스에서는 외부 CAPTCHA 이미지 / SMS로 전달된다. -->
+      <p>아래 코드를 입력하세요: <b id="code" class="code"></b></p>
+      <form id="form" class="form">
+        <label>인증 코드 <input id="answer" inputmode="numeric" autocomplete="one-time-code" required></label>
+        <button id="submit" class="primary" type="submit">확인</button>
+      </form>
+      <p id="status" class="muted small" role="status"></p>
+    </section>
+  </main>
+  <script type="module">
+    import { fdsRequest } from "./fds.js";
+
+    const KIND_LABELS = { captcha: "보안 문자 입력 (CAPTCHA)", mfa: "휴대폰 인증 (MFA)" };
+    const id = new URLSearchParams(location.search).get("challenge") ?? "";
+    const path = `/v1/challenges/${encodeURIComponent(id)}`;
+    const status = document.getElementById("status");
+
+    try {
+      const prompt = await fdsRequest(path);
+      document.getElementById("kind").textContent = KIND_LABELS[prompt.kind] ?? prompt.kind;
+      document.getElementById("code").textContent = prompt.code;
+    } catch (err) {
+      document.getElementById("kind").textContent = "인증이 만료되었습니다";
+      status.textContent = err.message;
+    }
+
+    document.getElementById("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      document.getElementById("submit").disabled = true;
+      try {
+        const next = await fdsRequest(path, { answer: document.getElementById("answer").value });
+        location.assign(next.redirect_url);
+      } catch (err) {
+        status.textContent = `인증 실패: ${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>

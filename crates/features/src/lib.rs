@@ -329,6 +329,50 @@ mod tests {
         assert_eq!(mismatch(&fx), 0.0);
     }
 
+    // UT-D09: KeyUp만 있거나 범위 밖 키 범주는 무시, 같은 시각 이동은 속도 표본에서 제외
+    #[test]
+    fn ignores_orphan_keyup_bad_slot_and_zero_dt() {
+        let mut fx = FeatureExtractor::new();
+        fx.update(&ev(EventKind::KeyUp, 10, 0.0, 1, flags::TRUSTED));
+        fx.update(&ev(EventKind::KeyDown, 20, 0.0, 99, flags::TRUSTED));
+        fx.update(&ev(EventKind::KeyUp, 30, 0.0, 99, flags::TRUSTED));
+        fx.update(&ev(EventKind::PointerMove, 40, 0.0, 0, flags::TRUSTED));
+        fx.update(&ev(EventKind::PointerMove, 40, 50.0, 0, flags::TRUSTED));
+        let v = fx.snapshot();
+        assert_eq!(v.0[idx::KEY_DWELL_MEAN_MS], 0.0);
+        assert_eq!(v.0[idx::SPEED_MEAN], 0.0);
+        assert_eq!(v.0[idx::EVENT_COUNT], 5.0);
+    }
+
+    // UT-D10: 판정 최소 증거 경계 (MIN_MOVES_FOR_VERDICT - 1 / 정확히)
+    #[test]
+    fn sufficient_evidence_boundary() {
+        let mut fx = FeatureExtractor::new();
+        moves(
+            &mut fx,
+            MIN_MOVES_FOR_VERDICT - 1,
+            PointerType::Mouse,
+            flags::TRUSTED,
+        );
+        assert!(!fx.has_sufficient_evidence());
+        fx.update(&EventRecord::new(
+            EventKind::PointerMove,
+            u64::MAX / 2,
+            0.0,
+            0.0,
+            flags::TRUSTED,
+            0,
+        ));
+        assert!(fx.has_sufficient_evidence());
+    }
+
+    // UT-D11: 이벤트가 없으면 비신뢰 비율은 0 (0으로 나누기 분기)
+    #[test]
+    fn empty_snapshot_is_zero() {
+        let v = FeatureExtractor::new().snapshot();
+        assert!(v.0.iter().all(|&x| x == 0.0));
+    }
+
     #[test]
     fn adds_native_injected_reports() {
         let mut fx = FeatureExtractor::new();

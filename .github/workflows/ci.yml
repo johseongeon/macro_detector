@@ -30,6 +30,8 @@ jobs:
           node-version: 24
       - name: Bootstrap + WASM integration test
         run: node --test apps/browser/bootstrap/collector-bootstrap.test.mjs
+      - name: System test (stress + performance, quick)
+        run: cargo run -p guard-test-driver --release -- all --quick
 
   browser:
     runs-on: windows-latest
