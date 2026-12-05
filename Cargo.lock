@@ -1483,6 +1483,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "guard-replay"
+version = "0.1.0"
+dependencies = [
+ "guard-features",
+ "guard-scorer",
+ "guard-wasm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "guard-scorer"
 version = "0.1.0"
 dependencies = [

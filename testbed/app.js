@@ -115,8 +115,16 @@ function renderDebug() {
 }
 setInterval(renderDebug, 250);
 
+let simulated = false;
+
 // 스크립트로 직선 이동 + 클릭을 흉내 낸다. dispatchEvent로 만든 이벤트는 isTrusted=false다.
 document.getElementById("simulate").addEventListener("click", () => {
+  // 시뮬레이션 이벤트가 섞인 세션은 사람 데이터로 저장하지 않는다.
+  simulated = true;
+  document.querySelector('input[name="label"][value="macro"]').checked = true;
+  document.querySelector('input[name="label"][value="human"]').disabled = true;
+  const toolEl = document.getElementById("tool");
+  if (!toolEl.value) toolEl.value = "testbed-simulation";
   const target = document.querySelector(".seat:not(:disabled)");
   const rect = target.getBoundingClientRect();
   const endX = rect.left + rect.width / 2;
@@ -130,4 +138,38 @@ document.getElementById("simulate").addEventListener("click", () => {
   target.dispatchEvent(new PointerEvent("pointerdown", at));
   target.dispatchEvent(new PointerEvent("pointerup", at));
   target.click();
+});
+
+// ---- 학습 데이터 저장 ----
+// __GUARD__.exportSession()은 개발용 호스트에서만 제공된다. 저장은 testbed/server.py가 받는다.
+
+const collectEl = document.getElementById("collect");
+const saveBtn = document.getElementById("save-session");
+const collectStatus = document.getElementById("collect-status");
+if (window.__GUARD__?.exportSession) collectEl.hidden = false;
+
+saveBtn.addEventListener("click", async () => {
+  const session = window.__GUARD__.exportSession();
+  const payload = {
+    ...session,
+    label: document.querySelector('input[name="label"]:checked').value,
+    tool: document.getElementById("tool").value.trim(),
+    participant: document.getElementById("participant").value.trim(),
+  };
+  saveBtn.disabled = true;
+  collectStatus.textContent = `저장 중… (${session.records.length}건)`;
+  try {
+    const res = await fetch("/api/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? res.status);
+    // 같은 세션을 두 번 저장하면 중복 데이터가 되므로, 새 세션은 새로 고침으로 시작한다.
+    collectStatus.textContent = `저장 완료: ${body.session_id} (${body.records}건). 새 세션은 새로 고침(F5) 후 시작하세요.`;
+  } catch (err) {
+    saveBtn.disabled = false;
+    collectStatus.textContent = `저장 실패: ${err.message} (testbed/server.py로 실행했는지 확인하세요)`;
+  }
 });

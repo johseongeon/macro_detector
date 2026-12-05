@@ -6,6 +6,7 @@ members = [
     "crates/scorer",
     "crates/token",
     "crates/wasm",
+    "crates/replay",
     "server/verify-api",
     "bench",
     "apps/browser/src-tauri",
@@ -17,6 +18,7 @@ default-members = [
     "crates/scorer",
     "crates/token",
     "crates/wasm",
+    "crates/replay",
     "server/verify-api",
     "bench",
 ]
@@ -32,6 +34,7 @@ guard-collector = { path = "crates/collector" }
 guard-features = { path = "crates/features" }
 guard-scorer = { path = "crates/scorer" }
 guard-token = { path = "crates/token" }
+guard-wasm = { path = "crates/wasm" }
 
 base64 = "0.22"
 ed25519-dalek = "2"

@@ -15,12 +15,13 @@ WebAssembly로 마우스·키보드 행동을 수집하고 분석해 사용자�
 | `crates/scorer/` | Stage 1 규칙 + Stage 2 GBDT 추론 + 확률 보정 | Rust |
 | `crates/token/` | 신뢰도 토큰 서명·검증 (Ed25519) | Rust |
 | `crates/wasm/` | 페이지에 주입되는 WASM 엔진 (import 없는 C ABI) | Rust |
+| `crates/replay/` | 수집한 세션을 같은 엔진으로 재생해 학습용 특징 추출 (`guard-replay`) | Rust |
 | `server/verify-api/` | Fast path 토큰 검증 API (axum) | Rust |
 | `server/deep-analyzer/` | Stage 3 정밀 분석 서버 (FastAPI) | Python |
 | `sdk/web/` | 예매 사이트 연동 SDK | TypeScript |
 | `ml/` | 모델 학습, FlatForest 내보내기, FPR 중심 평가 | Python |
 | `bench/` | 지연 시간 벤치마크 (criterion) | Rust |
-| `testbed/` | 모의 예매 사이트 | HTML/JS |
+| `testbed/` | 모의 예매 사이트 + 학습 데이터 수집 서버 | HTML/JS, Python |
 | `redteam/` | 난이도별 매크로 재현 도구 (내부 전용) | — |
 
 ## 시작하기
@@ -56,9 +57,28 @@ cd sdk/web && npm install && npm test
 # ML
 cd ml && pip install -e ".[dev]" && pytest
 
-# 테스트베드
-python3 -m http.server 5173 --directory testbed
+# 테스트베드 + 데이터 수집 서버
+python3 testbed/server.py
 ```
+
+## 학습 데이터 수집
+
+1. `python3 testbed/server.py`를 실행하고, 보안 브라우저에서 "로컬 테스트베드 열기"를 누릅니다.
+2. 예매 흐름을 진행한 뒤 "학습 데이터 저장" 패널에서 라벨(사람/매크로), 도구, 참가자 ID를 입력하고 저장합니다.
+   세션은 `ml/datasets/raw/YYYY-MM-DD/<세션 ID>.json`에 저장됩니다(커밋되지 않음).
+   새 세션은 새로 고침(F5) 후 시작합니다. 매크로 시뮬레이션을 누른 세션은 매크로로만 저장됩니다.
+3. 특징을 추출하고 학습 행렬로 변환합니다.
+
+```bash
+cargo run -p guard-replay --release -- -o ml/datasets/processed/features.jsonl ml/datasets/raw
+cd ml && python -m guard_ml.datasets.features datasets/processed/features.jsonl --out datasets/processed/data.npz
+```
+
+`guard-replay`는 브라우저에 들어가는 것과 같은 엔진(`guard_wasm::Engine`)으로 세션을 재생합니다.
+그래서 학습 데이터의 특징이 실제 판정 시점의 특징과 정확히 같습니다.
+
+저장되는 것은 마우스 좌표·시각, 키 범주(문자/숫자 등), 네이티브 입력 보고뿐이며 실제 입력 문자는 저장하지 않습니다.
+세션 기록과 `exportSession()`은 개발용 호스트(localhost)에서만 동작합니다.
 
 ## Windows 실행 파일 빌드
 
@@ -88,6 +108,7 @@ cargo tauri build --bundles nsis
 
 - 특징 순서: `crates/features/src/lib.rs` `FEATURE_NAMES` ↔ `ml/guard_ml/feature_schema.py` ↔ `collector-bootstrap.js` (테스트로 일치 검사)
 - WASM 함수(`guard_*`): `crates/wasm/src/lib.rs` ↔ `collector-bootstrap.js`
+- 세션 파일 형식: `collector-bootstrap.js` `exportSession()` ↔ `testbed/server.py` ↔ `crates/replay`
 - 이벤트 종류·플래그·키 범주: `crates/collector/src/lib.rs` ↔ `apps/browser/bootstrap/collector-bootstrap.js`
 - 리프 표식 `LEAF`: `crates/scorer/src/gbdt.rs` ↔ `ml/guard_ml/export/flat_forest.py`
 - 조치 단계 값: `guard_scorer::Tier` ↔ `crates/wasm`, `server/verify-api`

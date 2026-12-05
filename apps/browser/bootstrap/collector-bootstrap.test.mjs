@@ -24,6 +24,7 @@ function loadPage(hostname = "localhost") {
     document: { hidden: false, addEventListener: () => {} },
     atob,
     WebAssembly,
+    performance,
     console,
     setInterval: (fn) => intervals.push(fn),
   };
@@ -129,6 +130,22 @@ test("touch moves and moves the OS saw are not mismatches", async () => {
   const d = page.guard().debug();
   assert.equal(d.features.native_mismatch_count, 0);
   assert.equal(d.rule, null);
+});
+
+test("exports the session in the order the engine saw it", async () => {
+  const page = loadPage();
+  page.move(3); // 엔진 로드 전 (대기열)
+  page.guard().reportNative(0, 4); // 엔진 로드 전 보고는 버려지므로 기록되지 않는다
+  await ready(page);
+  page.move(2);
+  page.guard().reportNative(1, 7);
+
+  const s = JSON.parse(JSON.stringify(page.guard().exportSession())); // 서버로 전송되는 형태
+  assert.equal(s.version, 1);
+  assert.equal(s.truncated, false);
+  assert.deepEqual(s.records.map((r) => r[0]), [0, 0, 0, 0, 0, 1]);
+  assert.deepEqual(s.records[0], [0, 1, 1, 8000, 0, 100, 0]);
+  assert.deepEqual(s.records[5].slice(2), [1, 7]);
 });
 
 test("does nothing on hosts outside the allowlist", () => {

@@ -45,6 +45,21 @@
   let engine = null;
   const pending = [];
 
+  // 학습 데이터 수집용 세션 기록. 개발용 호스트에서만 켠다.
+  // 엔진에 실제로 전달된 이벤트·보고만, 전달 순서 그대로 남긴다. 그래야 리플레이 도구
+  // (crates/replay)가 같은 엔진 코드로 같은 특징을 재현할 수 있다.
+  //   이벤트: [0, kind, flags, t_us, x, y, extra]
+  //   네이티브 보고: [1, t_us, injected, native_moves]
+  const SESSION_FORMAT_VERSION = 1;
+  const MAX_RECORDS = 500_000;
+  const recording = DEBUG_HOSTS.includes(location.hostname) ? [] : null;
+  let recordingTruncated = false;
+
+  function keep(rec) {
+    if (!recording) return;
+    if (recording.length < MAX_RECORDS) recording.push(rec);
+    else recordingTruncated = true;
+  }
 
   // 실제 키 값은 기록하지 않고 범주만 남긴다.
   function keyCategory(e) {
@@ -65,7 +80,10 @@
       engine.guard_push(kind, flags, tUs, x, y, extra);
     } else if (pending.length < MAX_PENDING * STRIDE) {
       pending.push(kind, flags, tUs, x, y, extra);
+    } else {
+      return;
     }
+    keep([0, kind, flags, tUs, x, y, extra]);
   }
 
   async function loadEngine() {
@@ -95,6 +113,7 @@
     const valid = (n) => Number.isInteger(n) && n >= 0 && n <= MAX_REPORT;
     if (!engine || !valid(injected) || !valid(nativeMoves)) return;
     engine.guard_native_report(injected, nativeMoves);
+    keep([1, performance.now() * 1000, injected, nativeMoves]);
   }
 
   function pointerType(e) {
@@ -144,6 +163,12 @@
         features: Object.fromEntries(FEATURE_NAMES.map((name, i) => [name, engine.guard_feature(i)])),
       };
     };
+    // 지금까지의 세션 기록. 라벨 등 메타데이터는 수집 페이지가 붙인다.
+    api.exportSession = () => ({
+      version: SESSION_FORMAT_VERSION,
+      truncated: recordingTruncated,
+      records: recording.slice(),
+    });
   }
 
   Object.defineProperty(window, "__GUARD__", {

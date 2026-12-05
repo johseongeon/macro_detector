@@ -1,0 +1,118 @@
+@startuml guard-browser-activity
+title Guard Browser — 행동 기반 매크로 탐지 활동 다이어그램
+
+skinparam ActivityBackgroundColor #FDFDFD
+skinparam ActivityBorderColor #555555
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF8DC
+
+|사용자|
+start
+:Guard Browser(.exe) 실행;
+
+|보안 브라우저 셸 (Tauri)|
+:Native Input Guard 훅 스레드 시작\n(WH_MOUSE_LL, WH_KEYBOARD_LL);
+:예매 사이트 페이지 로드;
+:수집기 부트스트랩 + WASM 엔진 주입;
+
+|수집기 (collector-bootstrap.js)|
+:WASM 엔진 인스턴스화;
+:DOM 입력 리스너 등록\n(pointer, wheel, key, focus, visibility);
+
+|사용자|
+:예매 흐름 진행\n(좌석 선택, 정보 입력 등);
+
+fork
+  |수집기 (collector-bootstrap.js)|
+  repeat
+    :DOM 이벤트 수신;
+    :이벤트 레코드 생성\n(종류, isTrusted 플래그, 시각, 좌표, 키 범주);
+    |WASM 엔진 (guard_wasm)|
+    :guard_push() → 링버퍼에 적재;
+  repeat while (페이지 열림?) is (예)
+fork again
+  |보안 브라우저 셸 (Tauri)|
+  repeat
+    :OS 입력 집계\n(주입 입력 수, 실제 마우스 이동 수);
+    if (훅이 동작 중?) then (예)
+      :take_report() → 수집기에 전달;
+      |WASM 엔진 (guard_wasm)|
+      :guard_native_report()\n(쌓인 이벤트 먼저 처리);
+    else (아니오)
+      |보안 브라우저 셸 (Tauri)|
+      :보고 생략\n(전원 불일치 오판 방지);
+    endif
+  repeat while (페이지 열림?) is (예)
+fork again
+  |WASM 엔진 (guard_wasm)|
+  repeat
+    :guard_tick() (200ms 주기);
+    :링버퍼 drain → 증분 특징 추출 (O(1)/이벤트);
+    :Stage 2: GBDT 추론 + 확률 보정\n→ 신뢰도 점수(0~100);
+    :Stage 1: 결정적 규칙 검사;
+    if (UntrustedEvents?\n(이벤트 ≥ 50, 비신뢰 비율 > 0.5)) then (예)
+      #FFCCCC:Tier = Block, 점수 = 0;
+    elseif (InjectedInput 또는\nNativeMismatch(≥ 3구간)?) then (예)
+      #FFE5B4:Tier = Challenge\n(점수 ≤ 49, 차단하지 않음);
+    else (아니오)
+      :점수 → Tier 매핑\n(≥80 Trusted, ≥50 Observe, ≥20 Challenge, 그 외 Block);
+      if (증거 충분?) then (예)
+        :하한 = Challenge\n(모델 단독으로 Block 없음);
+      else (아니오)
+        :하한 = Observe;
+      endif
+    endif
+    :판정(Verdict) 갱신;
+  repeat while (페이지 열림?) is (예)
+end fork
+
+|사용자|
+:예매 요청 제출;
+
+|예매 사이트 (SDK)|
+:서버에서 nonce 발급;
+:requestGuardToken(nonce);
+if (Guard Browser 감지?) then (아니오)
+  #FFCCCC:GuardUnavailableError;
+  stop
+else (예)
+endif
+
+|수집기 (collector-bootstrap.js)|
+:__GUARD__.getToken(nonce);
+:현재 판정으로 Ed25519 서명 토큰 발급;
+note right
+  미구현 (현재 예외 발생)
+end note
+
+|예매 사이트 (SDK)|
+:verifyGuardToken(token)\n(타임아웃 300ms);
+
+|검증 API (verify-api)|
+:POST /v1/verify;
+if (서명 유효 & 유효기간 내?) then (아니오)
+  :401 거부;
+  |예매 사이트 (SDK)|
+  :Challenge로 처리\n(거부·장애·타임아웃 모두);
+else (예)
+  |검증 API (verify-api)|
+  :Tier → 결정 매핑;
+  note right
+    TODO(Phase 3): nonce 일회성 검사,
+    Observe는 Deep Analyzer(Stage 3)에
+    비동기 분석 요청
+  end note
+endif
+
+|예매 사이트 (SDK)|
+switch (결정)
+case (allow\nTrusted / Observe)
+  #CCFFCC:예매 진행;
+case (challenge\nChallenge / 알 수 없음)
+  #FFE5B4:추가 확인(CAPTCHA 등) 요구;
+case (block\nBlock)
+  #FFCCCC:요청 차단;
+endswitch
+stop
+
+@enduml
